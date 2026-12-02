@@ -2,11 +2,6 @@ name: Build Android APK (Tauri v2)
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release tag to publish the APK under (for example v1.2.0)'
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -113,23 +108,17 @@ jobs:
           path: release-artifacts
 
       - name: Publish APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release_tag }}
-          name: MultiTable Hero ${{ inputs.release_tag }}
-          files: release-artifacts/MultiTableHero-signed.apk
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-
-      - name: Keep only the latest three releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t old_releases < <(
-            gh release list --limit 100 --json tagName,createdAt \
-              --jq 'sort_by([.createdAt, .tagName]) | reverse | .[3:][] | .tagName'
-          )
-          for tag in "${old_releases[@]}"; do
-            echo "Deleting old release and tag: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done
+          if ! gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create latest-build \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Latest MultiTable Hero Android App" \
+              --notes "Automated Android build of MultiTable Hero."
+          fi
+
+          gh release upload latest-build \
+            "release-artifacts/MultiTableHero-signed.apk#MultiTableHero.apk" \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"
