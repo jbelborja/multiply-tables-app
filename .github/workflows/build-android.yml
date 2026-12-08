@@ -28,7 +28,7 @@ jobs:
         id: setup-android
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools, ndk;27.2.12479018
 
       - name: install rust
         uses: dtolnay/rust-toolchain@stable
@@ -99,7 +99,7 @@ jobs:
           retention-days: 1
 
   build-ios:
-    name: Build iOS Simulator IPA
+    name: Build iOS Simulator App
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -128,11 +128,23 @@ jobs:
         run: npx tauri ios init --ci
 
       - name: build iOS simulator app
-        run: npx tauri ios build --ci --target x86_64 --no-sign
+        run: |
+          xcodebuild \
+            -project src-tauri/gen/apple/multitable-hero.xcodeproj \
+            -scheme multitable-hero_iOS \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -sdk iphonesimulator \
+            -arch x86_64 \
+            -derivedDataPath src-tauri/gen/apple/build \
+            ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
 
       - name: package iOS simulator app
         run: |
-          APP_PATH=$(find src-tauri/gen/apple/build -type d -name "*.app" -print -quit)
+          APP_PATH=$(find src-tauri/gen/apple/build/Build/Products -type d -name "*.app" -print -quit)
           if [ -z "$APP_PATH" ]; then
             echo "::error::No iOS simulator app found to package!"
             exit 1
