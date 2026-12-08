@@ -100,7 +100,7 @@ jobs:
 
   build-ios:
     name: Build iOS Simulator IPA
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -113,7 +113,7 @@ jobs:
       - name: install rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios-sim
+          targets: x86_64-apple-ios
 
       - name: install dependencies
         run: npm install --legacy-peer-deps
@@ -128,7 +128,7 @@ jobs:
         run: npx tauri ios init --ci
 
       - name: build iOS simulator app
-        run: npx tauri ios build --ci --target aarch64-sim
+        run: npx tauri ios build --ci --target x86_64
 
       - name: upload iOS simulator IPA
         uses: actions/upload-artifact@v4
