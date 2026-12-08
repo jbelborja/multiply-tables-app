@@ -135,22 +135,11 @@ jobs:
         run: npx tauri ios init --ci
 
       - name: build iOS simulator app
-        run: |
-          xcodebuild \
-            -project src-tauri/gen/apple/multitable-hero.xcodeproj \
-            -scheme multitable-hero_iOS \
-            -configuration Release \
-            -sdk iphonesimulator \
-            -arch x86_64 \
-            -derivedDataPath src-tauri/gen/apple/build \
-            ARCHS=x86_64 \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
+        run: npx tauri ios build --ci --debug --target x86_64 --no-sign
 
       - name: package iOS simulator app
         run: |
-          APP_PATH=$(find src-tauri/gen/apple/build/Build/Products -type d -name "*.app" -print -quit)
+          APP_PATH=$(find src-tauri/gen/apple/build -type d -name "*.app" -print -quit)
           if [ -z "$APP_PATH" ]; then
             echo "::error::No iOS simulator app found to package!"
             exit 1
