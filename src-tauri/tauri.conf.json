@@ -40,7 +40,14 @@
       "open": true
     },
     "deep-link": {
-      "mobile": [],
+      "mobile": [
+        {
+          "scheme": [
+            "com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p"
+          ],
+          "appLink": false
+        }
+      ],
       "desktop": {
         "schemes": [
           "com.jbelborja.multitablehero",

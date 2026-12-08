@@ -4,7 +4,6 @@ import {
     onAuthStateChanged,
     signInAnonymously as firebaseSignInAnonymously,
     signOut as firebaseSignOut,
-    GoogleAuthProvider,
     signInWithCredential,
     AuthCredential,
     signInWithEmailAndPassword,
@@ -12,6 +11,7 @@ import {
     sendPasswordResetEmail
 } from 'firebase/auth';
 import { auth } from '../config/firebase';
+import { isTauriMobile, listenForMobileGoogleOAuth } from '../auth/mobileGoogleOAuth';
 
 interface AuthContextType {
     user: User | null;
@@ -55,6 +55,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return () => {
             clearTimeout(timeoutId);
             unsubscribe();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!isTauriMobile()) return;
+
+        let unlisten: (() => void) | undefined;
+        let cancelled = false;
+        void listenForMobileGoogleOAuth(async (credential) => {
+            await signInWithCredential(auth, credential);
+        })
+            .then((stopListening) => {
+                if (cancelled) {
+                    stopListening();
+                } else {
+                    unlisten = stopListening;
+                }
+            })
+            .catch((error) => {
+                console.error('Failed to initialize Google OAuth callback handling.', error);
+            });
+
+        return () => {
+            cancelled = true;
+            unlisten?.();
         };
     }, []);
 

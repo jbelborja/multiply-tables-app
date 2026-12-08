@@ -5,6 +5,7 @@ import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
+import { isTauriMobile, startMobileGoogleOAuth } from '../auth/mobileGoogleOAuth';
 
 import { theme } from '../styles/theme';
 import tw from 'twrnc';
@@ -48,77 +49,8 @@ export default function LoginScreen({ navigation }: Props) {
       const isTauri = typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__;
 
       if (isTauri) {
-        const isMobile = window.navigator.userAgent.includes('Android') || window.navigator.userAgent.includes('iPhone') || window.navigator.userAgent.includes('iPad');
-
-        if (isMobile) {
-          const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
-          const { openUrl } = await import('@tauri-apps/plugin-opener');
-
-          const clientId = "364645965860-j2m30laq1notojgupjhqmuchq60q5n3p.apps.googleusercontent.com";
-          const redirectUri = `com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p:/oauth2redirect`;
-
-          const generateRandomString = (length: number) => {
-            const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-            let result = '';
-            for (let i = 0; i < length; i++) {
-              result += charset.charAt(Math.floor(Math.random() * charset.length));
-            }
-            return result;
-          };
-
-          const sha256 = async (plain: string) => {
-            const encoder = new TextEncoder();
-            const data = encoder.encode(plain);
-            const hash = await window.crypto.subtle.digest('SHA-256', data);
-            return hash;
-          };
-
-          const base64urlencode = (a: ArrayBuffer) => {
-            return btoa(String.fromCharCode.apply(null, new Uint8Array(a) as any))
-              .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-          };
-
-          const codeVerifier = generateRandomString(64);
-          const codeChallenge = base64urlencode(await sha256(codeVerifier));
-
-          const state = generateRandomString(16);
-          const scope = encodeURIComponent('email profile openid');
-          const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=S256`;
-
-          await onOpenUrl(async (urls) => {
-            const url = urls[0];
-            if (url && url.includes('code=')) {
-              try {
-                const params = new URLSearchParams(url.split('?')[1] || url.split('#')[1] || '');
-                const code = params.get('code');
-                const returnedState = params.get('state');
-
-                if (code && returnedState === state) {
-                  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams({
-                      client_id: clientId,
-                      code: code,
-                      code_verifier: codeVerifier,
-                      grant_type: 'authorization_code',
-                      redirect_uri: redirectUri,
-                    }).toString(),
-                  });
-
-                  const tokens = await tokenResponse.json();
-                  if (tokens.id_token) {
-                    const credential = GoogleAuthProvider.credential(tokens.id_token, tokens.access_token);
-                    await signInWithGoogleCredential(credential);
-                  }
-                }
-              } catch (e) {
-                console.error('Failed to handle OAuth redirect', e);
-              }
-            }
-          });
-
-          await openUrl(authUrl);
+        if (isTauriMobile()) {
+          await startMobileGoogleOAuth();
           return;
         }
 
