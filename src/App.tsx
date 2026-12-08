@@ -23,7 +23,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const Drawer = createDrawerNavigator<RootStackParamList>();
 
 function CustomDrawerContent(props: any) {
-  const { user, logout } = useAuth();
+  const { user, isGuest, logout } = useAuth();
   const userInitial = user?.email ? user.email[0].toUpperCase() : '?';
 
   return (
@@ -36,7 +36,7 @@ function CustomDrawerContent(props: any) {
         </View>
         <View style={tw`flex-1`}>
           <Text style={tw`text-base font-bold text-[#111827]`} numberOfLines={1}>
-            {user?.isAnonymous ? 'Usuario Anónimo' : user?.email}
+            {isGuest || user?.isAnonymous ? 'Usuario invitado' : user?.email}
           </Text>
           <Text style={tw`text-xs text-[#4b5563]`}>
             MultiTable Hero
@@ -87,7 +87,7 @@ function AuthenticatedNavigator() {
 }
 
 function AppNavigator() {
-  const { user, loading } = useAuth();
+  const { user, loading, isGuest } = useAuth();
 
   if (loading) {
     return (
@@ -106,7 +106,7 @@ function AppNavigator() {
         headerTitleStyle: { color: '#172554', fontWeight: '800' },
         headerShadowVisible: false,
       }}>
-        {user ? (
+        {user || isGuest ? (
           <>
             <Stack.Screen
               name="Main"

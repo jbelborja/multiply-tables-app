@@ -16,6 +16,7 @@ import { auth } from '../config/firebase';
 interface AuthContextType {
     user: User | null;
     loading: boolean;
+    isGuest: boolean;
     signInAnonymously: () => Promise<void>;
     signInWithGoogleCredential: (credential: AuthCredential) => Promise<void>;
     signInWithEmail: (email: string, pass: string) => Promise<void>;
@@ -29,12 +30,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
+    const [isGuest, setIsGuest] = useState(false);
 
     useEffect(() => {
         console.log("AuthContext: Setting up onAuthStateChanged listener");
         const unsubscribe = onAuthStateChanged(auth, (user) => {
             console.log("AuthContext: onAuthStateChanged triggered", user ? "User found" : "No user");
             setUser(user);
+            setIsGuest(false);
             setLoading(false);
         });
 
@@ -59,6 +62,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         try {
             await firebaseSignInAnonymously(auth);
         } catch (error) {
+            if (
+                error &&
+                typeof error === 'object' &&
+                'code' in error &&
+                error.code === 'auth/admin-restricted-operation'
+            ) {
+                console.warn('Firebase anonymous sign-in is disabled; continuing as a local guest.');
+                setIsGuest(true);
+                return;
+            }
+
             console.error('Anonymous sign in failed', error);
             throw error;
         }
@@ -101,6 +115,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const logout = async () => {
+        setIsGuest(false);
         try {
             await firebaseSignOut(auth);
         } catch (error) {
@@ -112,6 +127,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const value = {
         user,
         loading,
+        isGuest,
         signInAnonymously,
         signInWithGoogleCredential,
         signInWithEmail,

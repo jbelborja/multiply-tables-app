@@ -102,7 +102,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
                 setSaveError('No se pudo guardar esta sesión. Inténtalo de nuevo más tarde.');
             }
         } else {
-            setSaveError('Inicia sesión con una cuenta para guardar tu historial.');
+            setSaveError('Las prácticas de invitado no se guardan en la nube.');
         }
     }, [user]);
 

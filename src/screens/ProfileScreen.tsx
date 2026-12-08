@@ -6,7 +6,7 @@ import { theme } from '../styles/theme';
 import tw from 'twrnc';
 
 export default function ProfileScreen() {
-    const { user, logout } = useAuth();
+    const { user, isGuest, logout } = useAuth();
     const { history, loadingHistory, historyError } = useSession();
     const { width } = useWindowDimensions();
     const isWide = width >= 760;
@@ -60,7 +60,7 @@ export default function ProfileScreen() {
                         <View style={styles.userCopy}>
                             <Text style={styles.eyebrow}>TU ESPACIO DE HÉROE</Text>
                             <Text style={styles.emailText} numberOfLines={1}>
-                                {user?.isAnonymous ? 'Jugador invitado' : user?.email}
+                                {isGuest || user?.isAnonymous ? 'Jugador invitado' : user?.email}
                             </Text>
                             <Text style={styles.statsLabel}>🌟 {history.length} {history.length === 1 ? 'misión completada' : 'misiones completadas'}</Text>
                         </View>
