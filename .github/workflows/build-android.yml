@@ -98,10 +98,50 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/release/MultiTableHero-signed.apk
           retention-days: 1
 
+  build-ios:
+    name: Build iOS Simulator IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: install rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      - name: install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: build frontend
+        run: npm run build
+
+      - name: generate app icons
+        run: npx tauri icon assets/icon.png
+
+      - name: initialize tauri iOS
+        run: npx tauri ios init --ci
+
+      - name: build iOS simulator app
+        run: npx tauri ios build --ci --target aarch64-sim
+
+      - name: upload iOS simulator IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MultiTableHero-iOS-Simulator-IPA
+          path: src-tauri/gen/apple/build/**/*.ipa
+          if-no-files-found: error
+          retention-days: 1
+
   publish-release:
-    name: Publish Android app to GitHub Releases
+    name: Publish mobile apps to GitHub Releases
     runs-on: ubuntu-latest
-    needs: build-android
+    needs: [build-android, build-ios]
     concurrency:
       group: github-releases
       cancel-in-progress: false
@@ -110,7 +150,13 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: MultiTableHero-Android-APK
-          path: release-artifacts
+          path: release-artifacts/android
+
+      - name: Download iOS Simulator IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: MultiTableHero-iOS-Simulator-IPA
+          path: release-artifacts/ios
 
       - name: Publish APK to GitHub Releases
         env:
@@ -119,11 +165,12 @@ jobs:
           if ! gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create latest-build \
               --repo "$GITHUB_REPOSITORY" \
-              --title "Latest MultiTable Hero Android App" \
-              --notes "Automated Android build of MultiTable Hero."
+              --title "Latest MultiTable Hero Mobile Apps" \
+              --notes "Automated Android and iOS Simulator builds of MultiTable Hero."
           fi
 
           gh release upload latest-build \
-            "release-artifacts/MultiTableHero-signed.apk#MultiTableHero.apk" \
+            "release-artifacts/android/MultiTableHero-signed.apk#MultiTableHero.apk" \
+            "release-artifacts/ios/"*.ipa \
             --clobber \
             --repo "$GITHUB_REPOSITORY"
