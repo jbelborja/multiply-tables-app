@@ -128,14 +128,22 @@ jobs:
         run: npx tauri ios init --ci
 
       - name: build iOS simulator app
-        run: npx tauri ios build --ci --target x86_64
+        run: npx tauri ios build --ci --target x86_64 --no-sign
 
-      - name: upload iOS simulator IPA
+      - name: package iOS simulator app
+        run: |
+          APP_PATH=$(find src-tauri/gen/apple/build -type d -name "*.app" -print -quit)
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::No iOS simulator app found to package!"
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" MultiTableHero-iOS-Simulator.zip
+
+      - name: upload iOS simulator app
         uses: actions/upload-artifact@v4
         with:
-          name: MultiTableHero-iOS-Simulator-IPA
-          path: src-tauri/gen/apple/build/**/*.ipa
-          if-no-files-found: error
+          name: MultiTableHero-iOS-Simulator-App
+          path: MultiTableHero-iOS-Simulator.zip
           retention-days: 1
 
   publish-release:
@@ -152,10 +160,10 @@ jobs:
           name: MultiTableHero-Android-APK
           path: release-artifacts/android
 
-      - name: Download iOS Simulator IPA
+      - name: Download iOS Simulator app
         uses: actions/download-artifact@v4
         with:
-          name: MultiTableHero-iOS-Simulator-IPA
+          name: MultiTableHero-iOS-Simulator-App
           path: release-artifacts/ios
 
       - name: Publish APK to GitHub Releases
@@ -171,6 +179,6 @@ jobs:
 
           gh release upload latest-build \
             "release-artifacts/android/MultiTableHero-signed.apk#MultiTableHero.apk" \
-            "release-artifacts/ios/"*.ipa \
+            "release-artifacts/ios/MultiTableHero-iOS-Simulator.zip#MultiTableHero-iOS-Simulator.zip" \
             --clobber \
             --repo "$GITHUB_REPOSITORY"
