@@ -28,7 +28,16 @@ jobs:
         id: setup-android
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools, ndk;27.2.12479018
+          packages: platform-tools ndk;27.2.12479018
+
+      - name: set Android NDK path
+        run: |
+          NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          if [ ! -f "$NDK_HOME/source.properties" ]; then
+            echo "::error::Android NDK not found at $NDK_HOME"
+            exit 1
+          fi
+          echo "NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
 
       - name: install rust
         uses: dtolnay/rust-toolchain@stable
@@ -55,8 +64,6 @@ jobs:
 
       - name: build android release
         run: npx tauri android build --apk
-        env:
-          NDK_HOME: ${{ steps.setup-android.outputs.ndk-path }}
 
       - name: decode keystore
         id: decode_keystore
@@ -133,7 +140,6 @@ jobs:
             -project src-tauri/gen/apple/multitable-hero.xcodeproj \
             -scheme multitable-hero_iOS \
             -configuration Release \
-            -destination "generic/platform=iOS Simulator" \
             -sdk iphonesimulator \
             -arch x86_64 \
             -derivedDataPath src-tauri/gen/apple/build \
