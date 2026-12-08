@@ -46,6 +46,9 @@ jobs:
       - name: build frontend
         run: npm run build
 
+      - name: generate app icons
+        run: npx tauri icon assets/icon.png
+
       - name: initialize tauri android
         # Always run init --ci to ensure the Android project matches the current config
         run: npx tauri android init --ci
