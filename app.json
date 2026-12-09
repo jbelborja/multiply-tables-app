@@ -4,7 +4,6 @@
     "slug": "multitable-hero",
     "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {

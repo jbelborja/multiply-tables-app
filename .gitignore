@@ -17,6 +17,7 @@ keystore_base64.txt
 # Environment Variables
 .env
 .env.*
+!.env.example
 
 # Firebase credentials and local configuration
 google-services.json

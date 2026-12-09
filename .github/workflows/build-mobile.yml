@@ -24,6 +24,8 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
+    env:
+      EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,6 +49,20 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Validate Android Google OAuth configuration
+        run: |
+          if [ -z "$EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID" ]; then
+            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID to the Android OAuth client ID from the MultiTable Hero Google Cloud project."
+            exit 1
+          fi
+          case "$EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID" in
+            215785578868-*.apps.googleusercontent.com) ;;
+            *)
+              echo "::error::EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
+              exit 1
+              ;;
+          esac
 
       - name: Prebuild Android
         run: CI=1 npx expo prebuild --platform android
@@ -82,6 +98,8 @@ jobs:
   build-ios:
     runs-on: macos-15
     if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
+    env:
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -94,6 +112,20 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Validate iOS Google OAuth configuration
+        run: |
+          if [ -z "$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" ]; then
+            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID to the iOS OAuth client ID from the MultiTable Hero Google Cloud project."
+            exit 1
+          fi
+          case "$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" in
+            215785578868-*.apps.googleusercontent.com) ;;
+            *)
+              echo "::error::EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
+              exit 1
+              ;;
+          esac
 
       - name: Prebuild iOS
         run: CI=1 npx expo prebuild --platform ios

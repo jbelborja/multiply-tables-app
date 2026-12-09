@@ -1,20 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Text, View, TouchableOpacity, ActivityIndicator, TextInput, KeyboardAvoidingView, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { GoogleAuthProvider } from 'firebase/auth';
-import * as Google from 'expo-auth-session/providers/google';
-import * as WebBrowser from 'expo-web-browser';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
+import GoogleLoginButton from '../auth/GoogleLoginButton';
 
 import { theme } from '../styles/theme';
 import tw from 'twrnc';
-
-WebBrowser.maybeCompleteAuthSession();
-
-const googleClientId = '364645965860-j2m30laq1notojgupjhqmuchq60q5n3p.apps.googleusercontent.com';
-const googleWebClientId = '364645965860-sjietr9u3dcdvt8ieecekga0jp7ul37g.apps.googleusercontent.com';
-const googleRedirectUri = 'com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p:/oauth2redirect';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -22,41 +14,10 @@ export default function LoginScreen({ navigation }: Props) {
   const { signInAnonymously, signInWithGoogleCredential, signInWithEmail, loading } = useAuth();
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
-  const [googleRequest, googleResponse, promptGoogleSignIn] = Google.useAuthRequest({
-    androidClientId: googleClientId,
-    iosClientId: googleClientId,
-    webClientId: googleWebClientId,
-    redirectUri: Platform.OS === 'web' ? undefined : googleRedirectUri,
-    scopes: ['openid', 'profile', 'email'],
-  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (googleResponse?.type !== 'success') return;
-
-    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params.id_token ?? null;
-    const accessToken = googleResponse.authentication?.accessToken ?? googleResponse.params.access_token;
-    if (!idToken && !accessToken) {
-      setError('Google no devolvió un token de inicio de sesión.');
-      return;
-    }
-
-    setAuthLoading(true);
-    signInWithGoogleCredential(
-      GoogleAuthProvider.credential(
-        idToken,
-        accessToken,
-      ),
-    )
-      .catch((authError: unknown) => {
-        console.error('Google sign in failed:', authError);
-        setError('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
-      })
-      .finally(() => setAuthLoading(false));
-  }, [googleResponse, signInWithGoogleCredential]);
 
   const handleEmailSignIn = async () => {
     if (!email || !password) {
@@ -80,19 +41,10 @@ export default function LoginScreen({ navigation }: Props) {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    try {
-      setError('');
-      if (Platform.OS === 'web') {
-        const { signInWithGooglePopup } = await import('../auth/googlePopup');
-        await signInWithGooglePopup();
-        return;
-      }
-      await promptGoogleSignIn();
-    } catch (error: any) {
-      console.error('Error with Google sign in:', error);
-      alert(`Error al iniciar con Google: ${error.message || error}`);
-    }
+  const handleGoogleAuthError = (authError: unknown) => {
+    console.error('Google sign in failed:', authError);
+    const message = authError instanceof Error ? authError.message : String(authError);
+    setError(`Error al iniciar con Google: ${message}`);
   };
 
   const handleAnonymousSignIn = async () => {
@@ -190,13 +142,17 @@ export default function LoginScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.socialButtons}>
-            <TouchableOpacity
+            <GoogleLoginButton
               style={[styles.button, styles.googleButton]}
-              onPress={handleGoogleSignIn}
-              disabled={!googleRequest || authLoading}
-            >
-              <Text style={styles.googleButtonText}>Google</Text>
-            </TouchableOpacity>
+              textStyle={styles.googleButtonText}
+              disabled={authLoading}
+              onBusyChange={(busy) => {
+                setAuthLoading(busy);
+                if (busy) setError('');
+              }}
+              onCredential={signInWithGoogleCredential}
+              onError={handleGoogleAuthError}
+            />
 
             <TouchableOpacity
               style={[styles.button, styles.anonymousButton]}
