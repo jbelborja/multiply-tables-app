@@ -2,20 +2,17 @@
 node_modules/
 dist/
 dist-native/
+.expo/
 *.log
 
-# Rust / Tauri
-src-tauri/target/
-src-tauri/gen/
-src-tauri/Cargo.lock
-
 # Android / Mobile
+/android/
+/ios/
 *.jks
 *.p8
 *.p12
 *.keystore
 keystore_base64.txt
-tauri.properties
 
 # Environment Variables
 .env

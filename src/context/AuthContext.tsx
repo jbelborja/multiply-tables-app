@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import {
     User,
     onAuthStateChanged,
@@ -11,7 +11,6 @@ import {
     sendPasswordResetEmail
 } from 'firebase/auth';
 import { auth } from '../config/firebase';
-import { isTauriMobile, listenForMobileGoogleOAuth } from '../auth/mobileGoogleOAuth';
 
 interface AuthContextType {
     user: User | null;
@@ -58,31 +57,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         };
     }, []);
 
-    useEffect(() => {
-        if (!isTauriMobile()) return;
-
-        let unlisten: (() => void) | undefined;
-        let cancelled = false;
-        void listenForMobileGoogleOAuth(async (credential) => {
-            await signInWithCredential(auth, credential);
-        })
-            .then((stopListening) => {
-                if (cancelled) {
-                    stopListening();
-                } else {
-                    unlisten = stopListening;
-                }
-            })
-            .catch((error) => {
-                console.error('Failed to initialize Google OAuth callback handling.', error);
-            });
-
-        return () => {
-            cancelled = true;
-            unlisten?.();
-        };
-    }, []);
-
     const signInAnonymously = async () => {
         try {
             await firebaseSignInAnonymously(auth);
@@ -103,14 +77,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const signInWithGoogleCredential = async (credential: AuthCredential) => {
+    const signInWithGoogleCredential = useCallback(async (credential: AuthCredential) => {
         try {
             await signInWithCredential(auth, credential);
         } catch (error) {
             console.error('Google sign in failed', error);
             throw error;
         }
-    };
+    }, []);
 
     const signInWithEmail = async (email: string, pass: string) => {
         try {

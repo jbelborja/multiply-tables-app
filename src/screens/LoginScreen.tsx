@@ -1,14 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View, TouchableOpacity, ActivityIndicator, TextInput, KeyboardAvoidingView, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { auth } from '../config/firebase';
+import { GoogleAuthProvider } from 'firebase/auth';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
-import { isTauriMobile, startMobileGoogleOAuth } from '../auth/mobileGoogleOAuth';
 
 import { theme } from '../styles/theme';
 import tw from 'twrnc';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const googleClientId = '364645965860-j2m30laq1notojgupjhqmuchq60q5n3p.apps.googleusercontent.com';
+const googleRedirectUri = 'com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p:/oauth2redirect';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -16,10 +21,39 @@ export default function LoginScreen({ navigation }: Props) {
   const { signInAnonymously, signInWithGoogleCredential, signInWithEmail, loading } = useAuth();
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
+  const [googleRequest, googleResponse, promptGoogleSignIn] = Google.useAuthRequest({
+    androidClientId: googleClientId,
+    iosClientId: googleClientId,
+    redirectUri: googleRedirectUri,
+    scopes: ['openid', 'profile', 'email'],
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (googleResponse?.type !== 'success') return;
+
+    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params.id_token;
+    if (!idToken) {
+      setError('Google no devolvió un token de inicio de sesión.');
+      return;
+    }
+
+    setAuthLoading(true);
+    signInWithGoogleCredential(
+      GoogleAuthProvider.credential(
+        idToken,
+        googleResponse.authentication?.accessToken ?? googleResponse.params.access_token,
+      ),
+    )
+      .catch((authError: unknown) => {
+        console.error('Google sign in failed:', authError);
+        setError('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
+      })
+      .finally(() => setAuthLoading(false));
+  }, [googleResponse, signInWithGoogleCredential]);
 
   const handleEmailSignIn = async () => {
     if (!email || !password) {
@@ -45,47 +79,8 @@ export default function LoginScreen({ navigation }: Props) {
 
   const handleGoogleSignIn = async () => {
     try {
-      // Check if running in Tauri
-      const isTauri = typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__;
-
-      if (isTauri) {
-        if (isTauriMobile()) {
-          await startMobileGoogleOAuth();
-          return;
-        }
-
-        const { start, onUrl } = await import('@fabianlars/tauri-plugin-oauth');
-        const { openUrl } = await import('@tauri-apps/plugin-opener');
-
-        const clientId = "364645965860-sjietr9u3dcdvt8ieecekga0jp7ul37g.apps.googleusercontent.com";
-
-        const unlisten = await onUrl(async (url: string) => {
-          try {
-            const params = new URLSearchParams(url.split('#')[1] || url.split('?')[1]);
-            const accessToken = params.get('access_token');
-            const idToken = params.get('id_token');
-
-            if (accessToken || idToken) {
-              const credential = GoogleAuthProvider.credential(idToken, accessToken);
-              await signInWithGoogleCredential(credential);
-            }
-            unlisten();
-          } catch (e) {
-            console.error('Failed to handle OAuth redirect', e);
-          }
-        });
-
-        const port = await start({ ports: [14200, 14201, 14202] });
-        const redirectUri = `http://localhost:${port}`;
-        const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=token&scope=email%20profile%20openid`;
-
-        await openUrl(authUrl);
-        return;
-      }
-
-      // Web flow
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      setError('');
+      await promptGoogleSignIn();
     } catch (error: any) {
       console.error('Error with Google sign in:', error);
       alert(`Error al iniciar con Google: ${error.message || error}`);
@@ -190,6 +185,7 @@ export default function LoginScreen({ navigation }: Props) {
             <TouchableOpacity
               style={[styles.button, styles.googleButton]}
               onPress={handleGoogleSignIn}
+              disabled={!googleRequest || authLoading}
             >
               <Text style={styles.googleButtonText}>Google</Text>
             </TouchableOpacity>

@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "MultiTable Hero",
+    "slug": "multitable-hero",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f5f8ff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.jbelborja.multitablehero"
+    },
+    "android": {
+      "package": "com.jbelborja.multitablehero",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "plugins": [
+      "expo-web-browser"
+    ],
+    "platforms": [
+      "android",
+      "ios"
+    ]
+  }
+}
