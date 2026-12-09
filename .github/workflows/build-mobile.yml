@@ -1,64 +1,104 @@
-name: Build Android and iOS Apps
+name: Build Mobile App
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - android
+          - ios
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
 
 jobs:
   build-android:
-    name: Build Android APK
     runs-on: ubuntu-latest
+    if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
-          distribution: zulu
-          java-version: 17
+          distribution: temurin
+          java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Generate Android project
+      - name: Prebuild Android
         run: CI=1 npx expo prebuild --platform android
 
-      - name: Build Android APK
-        run: cd android && ./gradlew assembleRelease
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleRelease
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: MultiTableHero-Android-APK
+          name: multitable-hero-android
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
-  build-ios:
-    name: Build iOS Simulator App
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
+      - name: Publish Android APK to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create latest-build \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Latest MultiTable Hero Apps" \
+              --notes "On-demand Android and iOS builds of MultiTable Hero." ||
+            gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null
 
-      - uses: actions/setup-node@v4
+          gh release upload latest-build \
+            "android/app/build/outputs/apk/release/app-release.apk#MultiTableHero-Android.apk" \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"
+
+  build-ios:
+    runs-on: macos-15
+    if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
           cache: npm
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Generate iOS project
+      - name: Prebuild iOS
         run: CI=1 npx expo prebuild --platform ios
 
-      - name: Build iOS Simulator app
+      - name: Build iOS app
         run: |
           WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
           SCHEME=$(basename "$(find ios -maxdepth 1 -name "*.xcodeproj" -print -quit)" .xcodeproj)
@@ -66,17 +106,39 @@ jobs:
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath ios/build \
-            CODE_SIGNING_ALLOWED=NO
-          APP_PATH=$(find ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" -print -quit)
-          test -n "$APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" MultiTableHero-iOS-Simulator.zip
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
 
-      - uses: actions/upload-artifact@v4
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -print -quit)
+          test -n "$APP_PATH"
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          (cd Payload && zip -qr ../MultiTableHero-iOS.ipa "$(basename "$APP_PATH")")
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: MultiTableHero-iOS-Simulator-App
-          path: MultiTableHero-iOS-Simulator.zip
+          name: multitable-hero-ios
+          path: MultiTableHero-iOS.ipa
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish iOS app to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create latest-build \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Latest MultiTable Hero Apps" \
+              --notes "On-demand Android and iOS builds of MultiTable Hero." ||
+            gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null
+
+          gh release upload latest-build \
+            "MultiTableHero-iOS.ipa#MultiTableHero-iOS.ipa" \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"

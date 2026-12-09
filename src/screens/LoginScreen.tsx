@@ -13,6 +13,7 @@ import tw from 'twrnc';
 WebBrowser.maybeCompleteAuthSession();
 
 const googleClientId = '364645965860-j2m30laq1notojgupjhqmuchq60q5n3p.apps.googleusercontent.com';
+const googleWebClientId = '364645965860-sjietr9u3dcdvt8ieecekga0jp7ul37g.apps.googleusercontent.com';
 const googleRedirectUri = 'com.googleusercontent.apps.364645965860-j2m30laq1notojgupjhqmuchq60q5n3p:/oauth2redirect';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
@@ -24,7 +25,8 @@ export default function LoginScreen({ navigation }: Props) {
   const [googleRequest, googleResponse, promptGoogleSignIn] = Google.useAuthRequest({
     androidClientId: googleClientId,
     iosClientId: googleClientId,
-    redirectUri: googleRedirectUri,
+    webClientId: googleWebClientId,
+    redirectUri: Platform.OS === 'web' ? undefined : googleRedirectUri,
     scopes: ['openid', 'profile', 'email'],
   });
   const [email, setEmail] = useState('');
@@ -35,8 +37,9 @@ export default function LoginScreen({ navigation }: Props) {
   useEffect(() => {
     if (googleResponse?.type !== 'success') return;
 
-    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params.id_token;
-    if (!idToken) {
+    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params.id_token ?? null;
+    const accessToken = googleResponse.authentication?.accessToken ?? googleResponse.params.access_token;
+    if (!idToken && !accessToken) {
       setError('Google no devolvió un token de inicio de sesión.');
       return;
     }
@@ -45,7 +48,7 @@ export default function LoginScreen({ navigation }: Props) {
     signInWithGoogleCredential(
       GoogleAuthProvider.credential(
         idToken,
-        googleResponse.authentication?.accessToken ?? googleResponse.params.access_token,
+        accessToken,
       ),
     )
       .catch((authError: unknown) => {
@@ -80,6 +83,11 @@ export default function LoginScreen({ navigation }: Props) {
   const handleGoogleSignIn = async () => {
     try {
       setError('');
+      if (Platform.OS === 'web') {
+        const { signInWithGooglePopup } = await import('../auth/googlePopup');
+        await signInWithGooglePopup();
+        return;
+      }
       await promptGoogleSignIn();
     } catch (error: any) {
       console.error('Error with Google sign in:', error);

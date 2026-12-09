@@ -23,12 +23,21 @@
         "backgroundColor": "#ffffff"
       }
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "experiments": {
+      "baseUrl": "/multiply-tables-app"
+    },
     "plugins": [
       "expo-web-browser"
     ],
     "platforms": [
       "android",
-      "ios"
+      "ios",
+      "web"
     ]
   }
 }
