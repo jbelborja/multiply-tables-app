@@ -30,9 +30,6 @@
     "experiments": {
       "baseUrl": "/multiply-tables-app"
     },
-    "plugins": [
-      "expo-web-browser"
-    ],
     "platforms": [
       "android",
       "ios",

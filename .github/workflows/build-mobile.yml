@@ -25,7 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
     env:
-      EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,19 +51,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate Android Google OAuth configuration
+      - name: Validate Android Firebase configuration
         run: |
-          if [ -z "$EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID" ]; then
-            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID to the Android OAuth client ID from the MultiTable Hero Google Cloud project."
+          if [ -z "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to the web OAuth client ID from the MultiTable Hero Google Cloud project."
             exit 1
           fi
-          case "$EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID" in
+          case "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" in
             215785578868-*.apps.googleusercontent.com) ;;
             *)
-              echo "::error::EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
+              echo "::error::EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
               exit 1
               ;;
           esac
+
+      - name: Configure Firebase Android app
+        run: |
+          if [ -z "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Set the FIREBASE_ANDROID_GOOGLE_SERVICES_JSON repository secret."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > google-services.json
 
       - name: Prebuild Android
         run: CI=1 npx expo prebuild --platform android
@@ -99,7 +108,8 @@ jobs:
     runs-on: macos-15
     if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
     env:
-      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -113,19 +123,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate iOS Google OAuth configuration
+      - name: Validate iOS Firebase configuration
         run: |
-          if [ -z "$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" ]; then
-            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID to the iOS OAuth client ID from the MultiTable Hero Google Cloud project."
+          if [ -z "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to the web OAuth client ID from the MultiTable Hero Google Cloud project."
             exit 1
           fi
-          case "$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" in
+          case "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" in
             215785578868-*.apps.googleusercontent.com) ;;
             *)
-              echo "::error::EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
+              echo "::error::EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
               exit 1
               ;;
           esac
+
+      - name: Configure Firebase iOS app
+        run: |
+          if [ -z "$FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST" ]; then
+            echo "::error::Set the FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST repository secret."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST" > GoogleService-Info.plist
 
       - name: Prebuild iOS
         run: CI=1 npx expo prebuild --platform ios

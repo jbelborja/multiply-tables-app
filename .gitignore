@@ -21,6 +21,7 @@ keystore_base64.txt
 
 # Firebase credentials and local configuration
 google-services.json
+GoogleService-Info.plist
 service-account*.json
 *-firebase-adminsdk-*.json
 .secrets/
