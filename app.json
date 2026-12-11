@@ -18,8 +18,8 @@
     "android": {
       "package": "com.jbelborja.multitablehero",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#526ff2"
       }
     },
     "web": {
