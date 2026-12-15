@@ -49,7 +49,7 @@ export default function HomeScreen({ navigation }: Props) {
                     </View>
                     <View style={styles.heroArt}>
                         <Image
-                            source={{ uri: heroIcon }}
+                            source={heroIcon}
                             style={styles.heroIcon}
                             accessibilityLabel="Icono de MultiTable Hero"
                         />

@@ -1,4 +1,5 @@
 declare module '*.png' {
-    const assetUrl: string;
-    export default assetUrl;
+    import type { ImageSourcePropType } from 'react-native';
+    const assetSource: ImageSourcePropType;
+    export default assetSource;
 }
