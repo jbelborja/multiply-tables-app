@@ -14,5 +14,9 @@ export default {
     ...config.ios,
     googleServicesFile: './GoogleService-Info.plist',
   },
-  plugins: [...(config.plugins ?? []), '@react-native-google-signin/google-signin'],
+  plugins: [
+    ...(config.plugins ?? []),
+    '@react-native-google-signin/google-signin',
+    './plugins/with-gradle-cache.cjs',
+  ],
 } satisfies ExpoConfig;
