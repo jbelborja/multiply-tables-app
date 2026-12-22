@@ -1,55 +1,86 @@
 import {
-    collection,
-    addDoc,
-    query,
-    where,
-    orderBy,
-    getDocs,
-    Timestamp,
-    limit
-} from 'firebase/firestore';
-import { db } from '../config/firebase';
+  get,
+  limitToLast,
+  orderByChild,
+  push,
+  query,
+  ref,
+  serverTimestamp,
+  set,
+} from 'firebase/database';
+import { rtdb } from '../config/firebase';
 import { PracticaResult } from '../context/SessionContext';
 
 export const userService = {
-    /**
-     * Saves a practica result to Firestore
-     */
-    async savePracticaResult(userId: string, result: Omit<PracticaResult, 'id' | 'date'>) {
-        try {
-            const resultsRef = collection(db, 'users', userId, 'results');
-            await addDoc(resultsRef, {
-                ...result,
-                date: Timestamp.now(),
-            });
-            console.log('Practica result saved to Firestore');
-        } catch (error) {
-            console.error('Error saving practica result to Firestore:', error);
-            throw error;
-        }
-    },
+  /**
+   * Saves a practica result to the signed-in user's Firebase Realtime Database history.
+   */
+  async savePracticaResult(userId: string, result: Omit<PracticaResult, 'id' | 'date'>) {
+    try {
+      const resultsRef = ref(rtdb, `users/${userId}/results`);
+      const newResultRef = push(resultsRef);
+      const payload: Record<string, unknown> = {
+        score: result.score,
+        total: result.total,
+        mode: result.mode,
+        tables: result.tables,
+        date: serverTimestamp(),
+      };
 
-    /**
-     * Fetches the quiz history for a user
-     */
-    async getPracticaHistory(userId: string): Promise<PracticaResult[]> {
-        const resultsRef = collection(db, 'users', userId, 'results');
-        const q = query(resultsRef, orderBy('date', 'desc'), limit(50));
-        const querySnapshot = await getDocs(q);
+      if (result.mistakes && result.mistakes.length > 0) {
+        payload.mistakes = result.mistakes.slice(0, 10);
+      }
+      if (result.reviewedOperations && result.reviewedOperations.length > 0) {
+        payload.reviewedOperations = result.reviewedOperations.slice(0, 10);
+      }
+      if (result.practiceType) {
+        payload.practiceType = result.practiceType;
+      }
 
-        return querySnapshot.docs.map(doc => {
-            const data = doc.data();
-            return {
-                id: doc.id,
-                score: data.score,
-                total: data.total,
-                mode: data.mode,
-                tables: data.tables || [],
-                mistakes: data.mistakes || [],
-                reviewedOperations: data.reviewedOperations || [],
-                practiceType: data.practiceType || 'standard',
-                date: data.date instanceof Timestamp ? data.date.toDate() : new Date(data.date),
-            } as PracticaResult;
-        });
+      await set(newResultRef, payload);
+    } catch (error) {
+      console.error('Error saving practica result to Realtime Database:', error);
+      throw error;
     }
+  },
+
+  /**
+   * Fetches the latest practica history for a user from Firebase Realtime Database.
+   */
+  async getPracticaHistory(userId: string): Promise<PracticaResult[]> {
+    try {
+      const resultsQuery = query(
+        ref(rtdb, `users/${userId}/results`),
+        orderByChild('date'),
+        limitToLast(50),
+      );
+      const snapshot = await get(resultsQuery);
+
+      if (!snapshot.exists()) {
+        return [];
+      }
+
+      const results: PracticaResult[] = [];
+      snapshot.forEach((childSnapshot) => {
+        const data = childSnapshot.val();
+        results.push({
+          id: childSnapshot.key || String(results.length),
+          score: data.score,
+          total: data.total,
+          mode: data.mode,
+          tables: Array.isArray(data.tables) ? data.tables : [],
+          mistakes: Array.isArray(data.mistakes) ? data.mistakes : [],
+          reviewedOperations: Array.isArray(data.reviewedOperations) ? data.reviewedOperations : [],
+          practiceType: data.practiceType || 'standard',
+          date: typeof data.date === 'number' ? new Date(data.date) : new Date(data.date),
+        });
+      });
+
+      // orderByChild('date') + limitToLast(50) returns ascending order; reverse for newest first.
+      return results.reverse();
+    } catch (error) {
+      console.error('Error fetching practica history from Realtime Database:', error);
+      throw error;
+    }
+  },
 };

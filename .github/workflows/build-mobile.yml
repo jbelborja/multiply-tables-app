@@ -1,4 +1,4 @@
-name: Build Mobile App
+name: Build Mobile Apps
 
 on:
   workflow_dispatch:
@@ -12,186 +12,151 @@ on:
           - all
           - android
           - ios
+      bump:
+        description: Version bump type
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - none
 
 permissions:
   contents: write
-
-concurrency:
-  group: mobile-release
-  cancel-in-progress: false
+  actions: write
 
 jobs:
-  build-android:
+  bump-version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      version_code: ${{ steps.bump.outputs.version_code }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bump app version
+        id: bump
+        env:
+          BUMP_TYPE: ${{ inputs.bump }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const bump = process.env.BUMP_TYPE || 'patch';
+
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            let appConfig = fs.readFileSync('app.config.ts', 'utf8');
+
+            const versionMatch = appConfig.match(/version:\s*'(\d+)\.(\d+)\.(\d+)'/);
+            const codeMatch = appConfig.match(/versionCode:\s*(\d+)/);
+            if (!versionMatch || !codeMatch) {
+              throw new Error('Could not find version or versionCode in app.config.ts');
+            }
+
+            let major = Number(versionMatch[1]);
+            let minor = Number(versionMatch[2]);
+            let patch = Number(versionMatch[3]);
+            let versionCode = Number(codeMatch[1]);
+
+            if (bump !== 'none') {
+              if (bump === 'major') {
+                major += 1; minor = 0; patch = 0;
+              } else if (bump === 'minor') {
+                minor += 1; patch = 0;
+              } else {
+                patch += 1;
+              }
+              versionCode += 1;
+
+              const newVersion = major + '.' + minor + '.' + patch;
+              pkg.version = newVersion;
+              fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+
+              appConfig = appConfig
+                .replace(/version:\s*'\d+\.\d+\.\d+'/, \"version: '\" + newVersion + \"'\")
+                .replace(/versionCode:\s*\d+/, 'versionCode: ' + versionCode);
+              fs.writeFileSync('app.config.ts', appConfig);
+            }
+
+            const finalVersion = major + '.' + minor + '.' + patch;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + finalVersion + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version_code=' + versionCode + '\n');
+          "
+
+      - name: Commit and push bumped version
+        if: ${{ inputs.bump != 'none' }}
+        env:
+          APP_VERSION: ${{ steps.bump.outputs.version }}
+          APP_VERSION_CODE: ${{ steps.bump.outputs.version_code }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json app.config.ts
+          git commit -m "chore: bump version to v${APP_VERSION} (${APP_VERSION_CODE}) [skip ci]"
+          git push
+
+      - name: Record commit SHA
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: bump-version
+    uses: jbelborja/shared-workflows/.github/workflows/build-mobile.yml@main
+    with:
+      platform: ${{ inputs.platform }}
+      ref: ${{ needs.bump-version.outputs.sha }}
+      app-name: MultiTableHero
+      artifact-prefix: multitable-hero
+      # Expo 54 / React Native 0.81 uses Kotlin 2.x; do not force Kotlin 1.9.25.
+      fix-kotlin: false
+      android-package: com.jbelborja.multitablehero
+      android-architectures: "arm64-v8a"
+      android-use-legacy-packaging: true
+      android-minify: true
+      android-shrink-resources: true
+      ios-bundle-id: com.jbelborja.multitablehero
+      ios-runner: macos-15
+      ios-target: device
+      ios-deployment-target: "15.1"
+      ios-firebase-native-pods: false
+      release-tag: latest-build
+      release-title: "Latest MultiTable Hero Apps"
+      release-notes: "On-demand Android APK and iOS IPA builds. The APK is debug-signed; the IPA is unsigned and requires Apple signing for device or App Store distribution."
+    secrets:
+      GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON || secrets.GOOGLE_SERVICES_JSON }}
+      GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST || secrets.GOOGLE_SERVICE_INFO_PLIST }}
+      DOTENV_CONTENT: ${{ secrets.DOTENV_CONTENT }}
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY || secrets.VITE_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.VITE_FIREBASE_PROJECT_ID }}
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID || secrets.VITE_FIREBASE_APP_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+
+  publish-version-manifest:
+    needs: [bump-version, build]
     if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
-    env:
-      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
-      FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Validate Android Firebase configuration
-        run: |
-          if [ -z "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
-            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to the web OAuth client ID from the MultiTable Hero Google Cloud project."
-            exit 1
-          fi
-          case "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" in
-            215785578868-*.apps.googleusercontent.com) ;;
-            *)
-              echo "::error::EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
-              exit 1
-              ;;
-          esac
-
-      - name: Configure Firebase Android app
-        run: |
-          if [ -z "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then
-            echo "::error::Set the FIREBASE_ANDROID_GOOGLE_SERVICES_JSON repository secret."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > google-services.json
-
-      - name: Prebuild Android
-        run: CI=1 npx expo prebuild --platform android
-
-      - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build APK
-        working-directory: android
-        run: ./gradlew --build-cache assembleRelease
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: multitable-hero-android
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish Android APK to Release
+      - name: Upload version.json to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ needs.bump-version.outputs.version }}
+          APP_VERSION_CODE: ${{ needs.bump-version.outputs.version_code }}
         run: |
-          gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create latest-build \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "Latest MultiTable Hero Apps" \
-              --notes "On-demand Android and iOS builds of MultiTable Hero." ||
-            gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null
-
+          node -e "
+            const fs = require('fs');
+            fs.writeFileSync('version.json', JSON.stringify({
+              version: process.env.APP_VERSION,
+              versionCode: Number(process.env.APP_VERSION_CODE || 1),
+              apkUrl: 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/latest-build/MultiTableHero.apk',
+            }, null, 2));
+          "
           gh release upload latest-build \
-            "android/app/build/outputs/apk/release/app-release.apk#MultiTableHero-Android.apk" \
-            --clobber \
-            --repo "$GITHUB_REPOSITORY"
-
-  build-ios:
-    runs-on: macos-15
-    if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
-    env:
-      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
-      FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Validate iOS Firebase configuration
-        run: |
-          if [ -z "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ]; then
-            echo "::error::Set the repository Actions variable EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to the web OAuth client ID from the MultiTable Hero Google Cloud project."
-            exit 1
-          fi
-          case "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" in
-            215785578868-*.apps.googleusercontent.com) ;;
-            *)
-              echo "::error::EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be from the MultiTable Hero Google Cloud project (215785578868)."
-              exit 1
-              ;;
-          esac
-
-      - name: Configure Firebase iOS app
-        run: |
-          if [ -z "$FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST" ]; then
-            echo "::error::Set the FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST repository secret."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_IOS_GOOGLE_SERVICE_INFO_PLIST" > GoogleService-Info.plist
-
-      - name: Prebuild iOS
-        run: CI=1 npx expo prebuild --platform ios
-
-      - name: Build iOS app
-        run: |
-          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
-          SCHEME=$(basename "$(find ios -maxdepth 1 -name "*.xcodeproj" -print -quit)" .xcodeproj)
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath ios/build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
-          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -print -quit)
-          test -n "$APP_PATH"
-          mkdir Payload
-          cp -R "$APP_PATH" Payload/
-          (cd Payload && zip -qr ../MultiTableHero-iOS.ipa "$(basename "$APP_PATH")")
-
-      - name: Upload iOS artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: multitable-hero-ios
-          path: MultiTableHero-iOS.ipa
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish iOS app to Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create latest-build \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "Latest MultiTable Hero Apps" \
-              --notes "On-demand Android and iOS builds of MultiTable Hero." ||
-            gh release view latest-build --repo "$GITHUB_REPOSITORY" >/dev/null
-
-          gh release upload latest-build \
-            "MultiTableHero-iOS.ipa#MultiTableHero-iOS.ipa" \
+            "version.json#version.json" \
             --clobber \
             --repo "$GITHUB_REPOSITORY"

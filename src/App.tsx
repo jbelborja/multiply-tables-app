@@ -1,4 +1,4 @@
-// import { StatusBar } from 'expo-status-bar';
+import '../global.css';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { RootStackParamList } from './navigation/types';
@@ -11,13 +11,13 @@ import LoginScreen from './screens/LoginScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import RegisterScreen from './screens/RegisterScreen';
 import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
+import AndroidUpdateModal from './components/AndroidUpdateModal';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SessionProvider } from './context/SessionContext';
 
 import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList, DrawerItem } from '@react-navigation/drawer';
 import { theme } from './styles/theme';
-import tw from 'twrnc';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Drawer = createDrawerNavigator<RootStackParamList>();
@@ -28,17 +28,17 @@ function CustomDrawerContent(props: any) {
 
   return (
     <DrawerContentScrollView {...props}>
-      <View style={tw`mb-2.5 flex-row items-center border-b border-[#e5e7eb] bg-white p-5`}>
-        <View style={tw`mr-4 h-[50px] w-[50px] items-center justify-center rounded-full bg-[#7c3aed]`}>
-          <Text style={tw`text-xl font-bold text-white`}>
+      <View className="mb-2.5 flex-row items-center border-b border-[#e5e7eb] bg-white p-5">
+        <View className="mr-4 h-[50px] w-[50px] items-center justify-center rounded-full bg-[#7c3aed]">
+          <Text className="text-xl font-bold text-white">
             {userInitial}
           </Text>
         </View>
-        <View style={tw`flex-1`}>
-          <Text style={tw`text-base font-bold text-[#111827]`} numberOfLines={1}>
+        <View className="flex-1">
+          <Text className="text-base font-bold text-[#111827]" numberOfLines={1}>
             {isGuest || user?.isAnonymous ? 'Usuario invitado' : user?.email}
           </Text>
-          <Text style={tw`text-xs text-[#4b5563]`}>
+          <Text className="text-xs text-[#4b5563]">
             MultiTable Hero
           </Text>
         </View>
@@ -47,7 +47,7 @@ function CustomDrawerContent(props: any) {
       <DrawerItem
         label="Cerrar Sesión"
         onPress={logout}
-        labelStyle={tw`font-bold text-[#ef4444]`}
+        labelStyle={{ fontWeight: '700', color: '#ef4444' }}
       />
     </DrawerContentScrollView>
   );
@@ -59,7 +59,7 @@ function AuthenticatedNavigator() {
       drawerContent={(props) => <CustomDrawerContent {...props} />}
       screenOptions={{
         headerStyle: {
-        backgroundColor: '#ffffff',
+          backgroundColor: '#ffffff',
         },
         headerTitleStyle: {
           color: '#172554',
@@ -91,7 +91,7 @@ function AppNavigator() {
 
   if (loading) {
     return (
-      <View style={tw`flex-1 items-center justify-center bg-[#f5f8ff]`}>
+      <View className="flex-1 items-center justify-center bg-[#f5f8ff]">
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
@@ -144,7 +144,6 @@ function AppNavigator() {
           </>
         )}
       </Stack.Navigator>
-      {/* <StatusBar style="auto" /> */}
     </NavigationContainer>
   );
 }
@@ -154,6 +153,7 @@ export default function App() {
     <AuthProvider>
       <SessionProvider>
         <AppNavigator />
+        <AndroidUpdateModal />
       </SessionProvider>
     </AuthProvider>
   );
