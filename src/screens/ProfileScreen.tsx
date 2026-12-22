@@ -6,7 +6,7 @@ import { theme } from '../styles/theme';
 
 export default function ProfileScreen() {
   const { user, isGuest, logout } = useAuth();
-  const { history, loadingHistory, historyError } = useSession();
+  const { history, loadingHistory, historyError, retryHistory } = useSession();
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
 
@@ -96,6 +96,13 @@ export default function ProfileScreen() {
           {historyError ? (
             <View className="mt-4 flex-1 items-center justify-center rounded-3xl border border-[#e7ecf6] bg-white px-6 py-10">
               <Text className="text-center text-base font-extrabold text-[#52617f]">{historyError}</Text>
+              <TouchableOpacity
+                className="mt-4 rounded-xl bg-[#4f6df5] px-5 py-2.5"
+                onPress={retryHistory}
+                activeOpacity={0.82}
+              >
+                <Text className="text-sm font-extrabold text-white">Reintentar</Text>
+              </TouchableOpacity>
             </View>
           ) : history.length === 0 ? (
             <View className="mt-4 flex-1 items-center justify-center rounded-3xl border border-[#e7ecf6] bg-white px-6 py-10">

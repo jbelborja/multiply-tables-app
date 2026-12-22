@@ -23,6 +23,7 @@ interface SessionContextType {
     loadingHistory: boolean;
     historyError: string | null;
     saveError: string | null;
+    retryHistory: () => void;
 }
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
@@ -33,6 +34,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [historyError, setHistoryError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [historyReloadKey, setHistoryReloadKey] = useState(0);
     const recentMistakes = history.reduce<{ mistakes: PracticeMistake[]; seen: Set<string> }>((recent, result) => {
         const mistakesByOperation = new Map(
             (result.mistakes ?? []).map(mistake => [`${mistake.a}x${mistake.b}`, mistake]),
@@ -63,24 +65,38 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         }
 
         setLoadingHistory(true);
-        userService.getPracticaHistory(user.uid)
+        const timeoutMs = 10000;
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(() => {
+                reject(new Error('History load timed out'));
+            }, timeoutMs);
+        });
+
+        Promise.race([userService.getPracticaHistory(user.uid), timeoutPromise])
             .then(onlineHistory => {
                 if (isCurrentUser) setHistory(onlineHistory);
             })
             .catch(error => {
-                console.error('Failed to load history from Firestore:', error);
+                console.error('Failed to load history from Realtime Database:', error);
                 if (isCurrentUser) {
                     setHistoryError('No se pudo cargar el historial. Comprueba la conexión e inténtalo de nuevo.');
                 }
             })
             .finally(() => {
+                if (timeoutId) clearTimeout(timeoutId);
                 if (isCurrentUser) setLoadingHistory(false);
             });
 
         return () => {
             isCurrentUser = false;
+            if (timeoutId) clearTimeout(timeoutId);
         };
-    }, [user]);
+    }, [user, historyReloadKey]);
+
+    const retryHistory = useCallback(() => {
+        setHistoryReloadKey((prev) => prev + 1);
+    }, []);
 
     const addResult = useCallback(async (result: Omit<PracticaResult, 'id' | 'date'>) => {
         const newResult: PracticaResult = {
@@ -111,7 +127,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <SessionContext.Provider value={{ history, recentMistakes, addResult, clearSession, loadingHistory, historyError, saveError }}>
+        <SessionContext.Provider value={{ history, recentMistakes, addResult, clearSession, loadingHistory, historyError, saveError, retryHistory }}>
             {children}
         </SessionContext.Provider>
     );
