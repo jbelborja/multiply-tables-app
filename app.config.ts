@@ -4,7 +4,7 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'MultiTable Hero',
   slug: 'multitable-hero',
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['multitablehero'],
@@ -24,7 +24,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.jbelborja.multitablehero',
-    versionCode: 1,
+    versionCode: 2,
     permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
     ...(fs.existsSync('./google-services.json')
       ? { googleServicesFile: './google-services.json' }
